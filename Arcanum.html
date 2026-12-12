@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0714">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Arcanum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0714; --ink2:#15102a; --parch:#f1e8d4; --mute:#b9b0cc;
+  --gold:#e9b866; --ember:#ff7a2f; --frost:#80e4ff; --violet:#9d82ff;
+  --line:rgba(233,184,102,.35);
+  --display:"Cinzel",Georgia,"Times New Roman",serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--ink);color:var(--parch);
+  font:14px/1.45 var(--body);overflow:hidden;overscroll-behavior:none;touch-action:none;
+  -webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+
+.top{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+  padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));pointer-events:none}
+.status{font-size:12px;letter-spacing:.04em;color:var(--mute);background:rgba(10,7,20,.55);backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:7px 12px;white-space:nowrap}
+.status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:7px;vertical-align:baseline}
+.status.ok i{background:#7dffb2}
+.tools{display:flex;gap:6px;pointer-events:auto}
+.t{appearance:none;border:1px solid var(--line);background:rgba(10,7,20,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:var(--parch);font:600 12px var(--body);border-radius:999px;min-width:46px;min-height:40px;padding:0 13px;cursor:pointer}
+.t[aria-pressed="false"]{color:var(--mute);text-decoration:line-through}
+.t:active{transform:scale(.96)}
+.t:focus-visible,.cta:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+.hud{position:fixed;left:0;right:0;top:max(62px,calc(env(safe-area-inset-top) + 52px));text-align:center;pointer-events:none;padding:0 16px}
+#spell{font-family:var(--display);font-weight:700;letter-spacing:.2em;text-transform:uppercase;
+  font-size:clamp(15px,4.6vw,24px);text-shadow:0 0 18px rgba(255,160,70,.7),0 2px 2px rgba(0,0,0,.6);text-wrap:balance}
+#hint{margin-top:6px;font-size:13px;color:var(--parch);opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.8);text-wrap:balance}
+
+.guide{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:none;
+  padding:0 max(10px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.chip{background:rgba(10,7,20,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);
+  border-radius:10px;padding:6px 10px;font-size:12px;display:flex;gap:6px;align-items:center;transition:border-color .2s,background .2s}
+.chip.on{border-color:var(--gold);background:rgba(60,36,10,.7)}
+.chip span:first-child{font-size:16px;line-height:1}
+
+#intro{position:fixed;inset:0;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  background:radial-gradient(120% 80% at 80% 0%,#2a1650 0%,rgba(10,7,20,0) 60%),radial-gradient(100% 70% at 0% 100%,#3a1608 0%,rgba(10,7,20,0) 55%),var(--ink);
+  padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+#intro[hidden]{display:none}
+.card{max-width:520px;margin:0 auto}
+.kicker{margin:8px 0 0;font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+h1{margin:4px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(44px,15vw,72px);letter-spacing:.08em;line-height:1;
+  background:linear-gradient(180deg,#fff2cf,#e9b866 55%,#c4682a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{margin:14px 0 18px;font-size:16px;line-height:1.5;color:var(--parch);text-wrap:pretty}
+.spells{list-style:none;margin:0 0 18px;padding:0;border-top:1px solid var(--line)}
+.spells li{display:grid;grid-template-columns:38px 1fr;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);align-items:start}
+.spells .g{font-size:26px;line-height:1.1;text-align:center}
+.spells b{display:block;font-family:var(--display);letter-spacing:.06em;color:var(--gold);font-size:15px}
+.spells span.d{display:block;color:var(--mute);font-size:13.5px;margin-top:2px}
+.setup{margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.03);font-size:13.5px;color:var(--parch)}
+.cta{appearance:none;width:100%;border:0;border-radius:14px;min-height:56px;font:700 17px var(--display);letter-spacing:.12em;text-transform:uppercase;
+  color:#2a1300;background:linear-gradient(180deg,#ffd98c,#e9a24a);box-shadow:0 8px 30px rgba(255,140,50,.35);cursor:pointer}
+.cta:disabled{opacity:.6}
+.cta:active{transform:translateY(1px)}
+#err{min-height:20px;margin:12px 0 0;color:#ffb4a0;font-size:14px}
+.fine{margin:8px 0 0;font-size:12px;color:var(--mute)}
+
+@media (prefers-reduced-motion:reduce){.chip{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Specchio del mago con la fotocamera"></canvas>
+<video id="v" playsinline muted autoplay></video>
+
+<div class="top">
+  <div class="status" id="status"><i></i><span id="statusText">In attesa</span></div>
+  <div class="tools">
+    <button class="t" id="bSound" aria-pressed="true" aria-label="Suono">Suono</button>
+    <button class="t" id="bBones" aria-pressed="false" aria-label="Mostra le mani">Mani</button>
+    <button class="t" id="bFlip" aria-label="Cambia fotocamera">Gira</button>
+    <button class="t" id="bShot" aria-label="Scatta una foto">Foto</button>
+  </div>
+</div>
+
+<div class="hud"><div id="spell"></div><div id="hint"></div></div>
+
+<div class="guide" id="guide">
+  <div class="chip" data-g="palm"><span>✋</span><span>Fuoco</span></div>
+  <div class="chip" data-g="point"><span>☝️</span><span>Bacchetta</span></div>
+  <div class="chip" data-g="peace"><span>✌️</span><span>Fulmine</span></div>
+  <div class="chip" data-g="fist"><span>✊</span><span>Gelo</span></div>
+  <div class="chip" data-g="circle"><span>🙌</span><span>Cerchio</span></div>
+</div>
+
+<section id="intro">
+  <div class="card">
+    <p class="kicker">Lo specchio del mago</p>
+    <h1>Arcanum</h1>
+    <p class="lead">Inquadrati con la fotocamera: le tue mani diventano incantesimi. Il riconoscimento gira sul telefono e il video non viene inviato a nessuno.</p>
+    <ul class="spells">
+      <li><span class="g">✋</span><div><b>Palma aperta</b><span class="d">Palla di fuoco. Tienila per caricarla, poi lancia con un colpo di mano o spingila verso lo schermo.</span></div></li>
+      <li><span class="g">☝️</span><div><b>Indice</b><span class="d">Bacchetta. Scrivi scie di luce nell'aria.</span></div></li>
+      <li><span class="g">✌️</span><div><b>Due dita</b><span class="d">Fulmini che partono dalle dita. Muovi la mano per dirigerli.</span></div></li>
+      <li><span class="g">✊</span><div><b>Pugno</b><span class="d">Gelo. Tienilo chiuso, poi aprilo di scatto per l'onda gelida.</span></div></li>
+      <li><span class="g">🙌</span><div><b>Due palme aperte</b><span class="d">Cerchio arcano tra le mani. Allarga e ruota per cambiarlo.</span></div></li>
+    </ul>
+    <p class="setup">Appoggia il telefono in verticale, con la fotocamera frontale, e allontanati di circa un metro. Tieni le mani ben visibili e in buona luce.</p>
+    <button class="cta" id="go">Entra nello specchio</button>
+    <p id="err" role="alert"></p>
+    <p class="fine">La prima volta serve internet per scaricare il modello di riconoscimento delle mani. Se non si carica, parte la modalità movimento.</p>
+  </div>
+</section>
+
+<script type="module">
+'use strict';
+const $ = s => document.querySelector(s);
+const cv = $('#c'), ctx = cv.getContext('2d'), video = $('#v');
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = Math.PI * 2;
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------- sprites ---------- */
+function makeSprite(r, g, b) {
+  const s = 64, c = document.createElement('canvas'); c.width = c.height = s;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(.18, `rgba(${r},${g},${b},.95)`);
+  gr.addColorStop(.5, `rgba(${r},${g},${b},.35)`);
+  gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, s, s);
+  return c;
+}
+const SP = {
+  fire: makeSprite(255, 120, 30), gold: makeSprite(255, 200, 90), ember: makeSprite(255, 70, 20),
+  frost: makeSprite(120, 220, 255), violet: makeSprite(160, 120, 255), white: makeSprite(255, 255, 255)
+};
+
+/* ---------- state ---------- */
+const S = {
+  parts: [], projs: [], rings: [], hands: [],
+  shake: 0, flash: 0, flashCol: '255,255,255',
+  circleT: 0, circleOn: false, cs: { cx: 0, cy: 0, R: 0, ang: 0 }, cInit: false, spin: 0,
+  running: false, mirror: true, mode: 'loading', muted: false, bones: false,
+  now: 0, lastDet: 0, facing: 'user'
+};
+
+/* ---------- video geometry ---------- */
+let vw = 1, vh = 1, vs = 1, vox = 0, voy = 0;
+function geo() {
+  vw = video.videoWidth || 720; vh = video.videoHeight || 1280;
+  vs = Math.max(W / vw, H / vh);
+  vox = (W - vw * vs) / 2; voy = (H - vh * vs) / 2;
+}
+function toPx(nx, ny) {
+  const x = nx * vw * vs + vox, y = ny * vh * vs + voy;
+  return { x: S.mirror ? W - x : x, y };
+}
+function drawVideo() {
+  ctx.save();
+  if (S.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(video, vox, voy, vw * vs, vh * vs);
+  ctx.restore();
+}
+
+/* ---------- audio ---------- */
+let AC = null, master = null, noiseBuf = null;
+function initAudio() {
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    master = AC.createGain(); master.gain.value = .5; master.connect(AC.destination);
+    noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    if (AC.state === 'suspended') AC.resume();
+  } catch (e) { AC = null; }
+}
+function noise(dur, type, f0, f1, vol, q) {
+  if (!AC || S.muted) return;
+  const t = AC.currentTime, src = AC.createBufferSource();
+  src.buffer = noiseBuf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type = type;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  if (q) f.Q.value = q;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.03, dur / 4));
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t); src.stop(t + dur + .05);
+}
+function tone(f0, f1, dur, vol, type) {
+  if (!AC || S.muted) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + .03);
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + .05);
+}
+const sfx = {
+  whoosh() { noise(.45, 'bandpass', 300, 2200, .5, 1.2); },
+  boom() { noise(.8, 'lowpass', 900, 60, .9); tone(110, 35, .7, .8, 'sine'); },
+  zap() { noise(.09, 'highpass', 2000, 6000, .25); },
+  chime() { tone(880, 880, .9, .25); tone(1320, 1320, 1.1, .18); noise(.5, 'highpass', 3000, 9000, .12); },
+  circle() { tone(220, 440, 1.2, .2, 'triangle'); }
+};
+
+/* ---------- particles ---------- */
+const MAXP = 1400;
+function spawn(x, y, vx, vy, life, size, pal, o) {
+  if (S.parts.length > MAXP) return;
+  S.parts.push({ x, y, vx, vy, life, max: life, size, pal,
+    g: (o && o.g) || 0, drag: (o && o.drag != null) ? o.drag : .9 });
+}
+function updateParts(dt) {
+  const a = S.parts;
+  for (let i = a.length - 1; i >= 0; i--) {
+    const p = a[i]; p.life -= dt;
+    if (p.life <= 0) { a[i] = a[a.length - 1]; a.pop(); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const k = Math.pow(p.drag, dt * 60);
+    p.vx *= k; p.vy = p.vy * k + p.g * dt;
+  }
+}
+function drawParts() {
+  for (const p of S.parts) {
+    const t = 1 - p.life / p.max;
+    const spr = p.pal === 'fire' ? (t < .3 ? SP.gold : t < .7 ? SP.fire : SP.ember) : SP[p.pal];
+    const s = p.size * (1 - .45 * t);
+    ctx.globalAlpha = Math.pow(1 - t, 1.2);
+    ctx.drawImage(spr, p.x - s / 2, p.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- explosions ---------- */
+function explode(x, y, s) {
+  for (let i = 0; i < 60 * s; i++) {
+    const a = rnd(0, TAU), v = rnd(80, 520) * s;
+    spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(.45, 1.1), rnd(18, 46) * s, 'fire', { drag: .9, g: 60 });
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = rnd(0, TAU), v = rnd(300, 900) * s;
+    spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(.3, .7), rnd(6, 12), 'white', { drag: .92, g: 200 });
+  }
+  S.rings.push({ x, y, max: 160 * s, life: .55, ml: .55, col: '255,170,80' });
+  S.shake = Math.max(S.shake, 9 * s);
+  S.flash = Math.max(S.flash, .22 * Math.min(s, 1.6)); S.flashCol = '255,200,140';
+  sfx.boom();
+}
+function frostNova(x, y, s) {
+  for (let i = 0; i < 50; i++) {
+    const a = rnd(0, TAU), v = rnd(150, 700) * s;
+    spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(.6, 1.3), rnd(10, 26) * s, 'frost', { drag: .92, g: 40 });
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = rnd(0, TAU), v = rnd(300, 800) * s;
+    spawn(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(.4, .8), rnd(6, 11), 'white', { drag: .93 });
+  }
+  S.rings.push({ x, y, max: 220 * s, life: .7, ml: .7, col: '140,225,255' });
+  S.rings.push({ x, y, max: 140 * s, life: .5, ml: .5, col: '220,250,255' });
+  S.shake = Math.max(S.shake, 6 * s);
+  S.flash = Math.max(S.flash, .18); S.flashCol = '160,220,255';
+  sfx.chime();
+}
+function updateRings(dt) {
+  for (let i = S.rings.length - 1; i >= 0; i--) { S.rings[i].life -= dt; if (S.rings[i].life <= 0) S.rings.splice(i, 1); }
+}
+function drawRings() {
+  for (const r of S.rings) {
+    const u = 1 - r.life / r.ml, rr = r.max * (1 - Math.pow(1 - u, 3));
+    ctx.strokeStyle = `rgba(${r.col},${(1 - u) * .9})`; ctx.lineWidth = 2 + 10 * (1 - u);
+    ctx.beginPath(); ctx.arc(r.x, r.y, rr, 0, TAU); ctx.stroke();
+  }
+}
+
+/* ---------- projectiles ---------- */
+function trailFx(p) {
+  for (let k = 0; k < 3; k++)
+    spawn(p.x + rnd(-p.R, p.R) * .4, p.y + rnd(-p.R, p.R) * .4, rnd(-40, 40), rnd(-40, 40), rnd(.25, .55), p.R * rnd(.9, 1.6), 'fire', { drag: .93 });
+}
+function updateProjs(dt) {
+  for (let i = S.projs.length - 1; i >= 0; i--) {
+    const p = S.projs[i];
+    if (p.kind === 'fwd') {
+      p.z += dt / p.dur;
+      const e = 1 - Math.pow(1 - Math.min(p.z, 1), 2.2);
+      p.x = lerp(p.sx, p.tx, e); p.y = lerp(p.sy, p.ty, e); p.R = p.R0 * (1 - .82 * e);
+      trailFx(p);
+      if (p.z >= 1) { explode(p.x, p.y, clamp(p.R0 / 45, .8, 2.2) * 1.3); S.projs.splice(i, 1); }
+    } else {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      trailFx(p);
+      if (p.x < 0 || p.x > W || p.y < 0 || p.y > H || p.life <= 0) {
+        explode(clamp(p.x, 0, W), clamp(p.y, 0, H), clamp(p.R / 40, .7, 2));
+        S.projs.splice(i, 1);
+      }
+    }
+  }
+}
+function drawBall(x, y, R, k) {
+  const a = k == null ? 1 : k;
+  ctx.globalAlpha = .55 * a; ctx.drawImage(SP.fire, x - R * 2.6, y - R * 2.6, R * 5.2, R * 5.2);
+  ctx.globalAlpha = .95 * a; ctx.drawImage(SP.gold, x - R * 1.5, y - R * 1.5, R * 3, R * 3);
+  ctx.globalAlpha = a; ctx.drawImage(SP.white, x - R * .7, y - R * .7, R * 1.4, R * 1.4);
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- hands ---------- */
+const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+function analyze(lms) {
+  const P = lms.map(l => toPx(l.x, l.y));
+  const d = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
+  const ext = (t, p) => d(t, 0) > d(p, 0) * 1.1;
+  const i = ext(8, 6), m = ext(12, 10), r = ext(16, 14), k = ext(20, 18);
+  const n = (i ? 1 : 0) + (m ? 1 : 0) + (r ? 1 : 0) + (k ? 1 : 0);
+  let g = 'none';
+  if (n === 4) g = 'palm';
+  else if (n === 0) g = 'fist';
+  else if (i && !m && !r && !k) g = 'point';
+  else if (i && m && !r && !k) g = 'peace';
+  const c = { x: (P[0].x + P[5].x + P[9].x + P[13].x + P[17].x) / 5, y: (P[0].y + P[5].y + P[9].y + P[13].y + P[17].y) / 5 };
+  return { P, c, size: Math.max(30, d(0, 9)), g };
+}
+function newHand(d) {
+  return { c: { x: d.c.x, y: d.c.y }, vel: { x: 0, y: 0 }, size: d.size, sizeRate: 0,
+    g: 'none', cand: 'none', candT: 0, charge: 0, fistT: 0, cd: 0, trail: [], bolt: null, boltT: 0,
+    last: 0, matched: false, P: d.P, ball: null, emit: 0, spin: 0, tip: { x: d.P[8].x, y: d.P[8].y },
+    aura: null, lastFast: null };
+}
+function feed(h, d, dt, now) {
+  const k = 1 - Math.exp(-dt * 22), kv = 1 - Math.exp(-dt * 12), kt = 1 - Math.exp(-dt * 30);
+  const nx = lerp(h.c.x, d.c.x, k), ny = lerp(h.c.y, d.c.y, k);
+  h.vel.x = lerp(h.vel.x, (nx - h.c.x) / dt, kv);
+  h.vel.y = lerp(h.vel.y, (ny - h.c.y) / dt, kv);
+  const ns = lerp(h.size, d.size, k);
+  h.sizeRate = lerp(h.sizeRate, (ns - h.size) / dt / h.size, kv);
+  h.size = ns; h.c.x = nx; h.c.y = ny; h.P = d.P; h.last = now;
+  h.tip.x = lerp(h.tip.x, d.P[8].x, kt); h.tip.y = lerp(h.tip.y, d.P[8].y, kt);
+  if (d.g === h.cand) h.candT += dt; else { h.cand = d.g; h.candT = 0; }
+  if (h.cand !== h.g && h.candT >= .07) { onGesture(h, h.g, h.cand); h.g = h.cand; }
+}
+function onGesture(h, from, to) {
+  if (from === 'fist' && to === 'palm' && h.fistT > .5)
+    frostNova(h.c.x, h.c.y, clamp(h.fistT / 1.6, .4, 1.2) * clamp(h.size / 80, .8, 1.6));
+  if (from === 'palm' && h.lastFast && S.now - h.lastFast.t < .3 && h.charge > .18 && h.cd <= 0)
+    launchSide(h, h.lastFast);
+  if (to !== 'fist') h.fistT = 0;
+  if (to === 'palm') h.charge = 0;
+  if (to === 'peace') sfx.zap();
+}
+function trackHands(res, dt, now) {
+  const det = ((res && res.landmarks) || []).map(analyze);
+  for (const h of S.hands) h.matched = false;
+  for (const d of det) {
+    let best = null, bd = Infinity;
+    for (const h of S.hands) {
+      if (h.matched) continue;
+      const dd = Math.hypot(h.c.x - d.c.x, h.c.y - d.c.y);
+      if (dd < bd) { bd = dd; best = h; }
+    }
+    let h;
+    if (best && bd < Math.max(W, H) * .4) h = best; else { h = newHand(d); S.hands.push(h); }
+    h.matched = true; feed(h, d, dt, now);
+  }
+  S.hands = S.hands.filter(h => now - h.last < 1.1);
+}
+
+function launchSide(h, vel) {
+  const v = vel || h.vel, vx = v.x, vy = v.y, sp = Math.hypot(vx, vy);
+  const dir = sp > 1 ? { x: vx / sp, y: vy / sp } : { x: 0, y: -1 };
+  const spd = clamp(sp * 1.1, 900, 2200), b = h.ball || { x: h.c.x, y: h.c.y, R: h.size * .5 };
+  S.projs.push({ kind: 'side', x: b.x, y: b.y, vx: dir.x * spd, vy: dir.y * spd, R: Math.max(16, b.R), life: 1.6 });
+  h.charge = 0; h.cd = .7; h.ball = null; sfx.whoosh();
+}
+function launchFwd(h) {
+  const b = h.ball || { x: h.c.x, y: h.c.y, R: h.size * .5 };
+  S.projs.push({ kind: 'fwd', x: b.x, y: b.y, sx: b.x, sy: b.y, tx: W / 2 + (b.x - W / 2) * .3, ty: H * .4,
+    z: 0, dur: 1, R0: Math.max(16, b.R), R: Math.max(16, b.R) });
+  h.charge = 0; h.cd = .8; h.ball = null; sfx.whoosh();
+}
+
+function bolt(ax, ay, bx, by, disp) {
+  let pts = [[ax, ay], [bx, by]], d = disp;
+  for (let i = 0; i < 5; i++) {
+    const np = [];
+    for (let j = 0; j < pts.length - 1; j++) {
+      const a = pts[j], b = pts[j + 1];
+      np.push(a, [(a[0] + b[0]) / 2 + (Math.random() - .5) * d, (a[1] + b[1]) / 2 + (Math.random() - .5) * d]);
+    }
+    np.push(pts[pts.length - 1]); pts = np; d *= .55;
+  }
+  return pts;
+}
+function makeBolt(h) {
+  const A = h.P[8], B = h.P[12], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  let dx = mx - h.P[0].x, dy = my - h.P[0].y; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  const out = [bolt(A.x, A.y, B.x, B.y, h.size * .25)], base = Math.atan2(dy, dx);
+  for (let n = 0; n < 3; n++) {
+    const ang = base + rnd(-.55, .55), len = h.size * rnd(2.2, 4.2);
+    const ex = mx + Math.cos(ang) * len, ey = my + Math.sin(ang) * len;
+    const pts = bolt(mx, my, ex, ey, len * .28); out.push(pts);
+    const idx = Math.floor(pts.length * rnd(.3, .7)), q = pts[idx], a2 = ang + rnd(-1, 1);
+    out.push(bolt(q[0], q[1], q[0] + Math.cos(a2) * len * .4, q[1] + Math.sin(a2) * len * .4, len * .12));
+  }
+  return out;
+}
+
+function cast(h, dt, now, both) {
+  const act = now - h.last < .15, P = h.P, size = h.size;
+  h.cd = Math.max(0, h.cd - dt);
+
+  if (act && h.g === 'palm' && !both) {
+    if (h.cd <= 0) h.charge = Math.min(1, h.charge + dt * .5);
+    const bx = h.c.x + (P[9].x - P[0].x) * .45, by = h.c.y + (P[9].y - P[0].y) * .45;
+    const R = size * (.22 + .5 * h.charge) * (h.cd > 0 ? .3 : 1);
+    h.ball = { x: bx, y: by, R, ch: h.charge };
+    if (h.charge > .04) {
+      h.emit += dt * (40 + 140 * h.charge);
+      while (h.emit >= 1) {
+        h.emit--;
+        const a = rnd(0, TAU), r = rnd(0, R * .8);
+        spawn(bx + Math.cos(a) * r, by + Math.sin(a) * r * .8, rnd(-30, 30) + h.vel.x * .3,
+          -rnd(60, 200) * (.5 + h.charge) + h.vel.y * .3, rnd(.35, .8), R * rnd(.7, 1.4), 'fire', { drag: .96, g: -20 });
+      }
+    }
+    const sp = Math.hypot(h.vel.x, h.vel.y) / size;
+    if (sp > 5) h.lastFast = { t: now, x: h.vel.x, y: h.vel.y };
+    if (h.charge > .18 && h.cd <= 0) {
+      if (h.sizeRate > 1.3) launchFwd(h);
+      else if (sp > 6.5) launchSide(h);
+    }
+  } else {
+    h.charge = Math.max(0, h.charge - dt * 2); h.ball = null;
+  }
+
+  if (act && h.g === 'point') {
+    const T = h.trail, l = T[T.length - 1];
+    if (!l || Math.hypot(l.x - h.tip.x, l.y - h.tip.y) > 3) T.push({ x: h.tip.x, y: h.tip.y, t: now });
+    h.emit += dt * 70;
+    while (h.emit >= 1) {
+      h.emit--;
+      spawn(h.tip.x + rnd(-4, 4), h.tip.y + rnd(-4, 4), rnd(-50, 50), rnd(-30, 70), rnd(.5, 1), rnd(8, 16),
+        Math.random() < .5 ? 'gold' : 'violet', { g: 120, drag: .95 });
+    }
+  }
+
+  if (act && h.g === 'peace') {
+    h.boltT -= dt;
+    if (h.boltT <= 0) { h.boltT = .05; h.bolt = makeBolt(h); if (Math.random() < .5) sfx.zap(); }
+    S.flash = Math.max(S.flash, .05 * Math.random()); S.flashCol = '150,190,255';
+    if (Math.random() < .6) {
+      const A = P[Math.random() < .5 ? 8 : 12];
+      spawn(A.x, A.y, rnd(-200, 200), rnd(-200, 200), rnd(.15, .35), rnd(8, 16), 'frost', { drag: .9 });
+    }
+  } else h.bolt = null;
+
+  if (act && h.g === 'fist') {
+    h.fistT += dt; h.spin += dt * 2.2;
+    const r = size * (.8 + .5 * Math.min(1, h.fistT / 1.2));
+    h.aura = { x: h.c.x, y: h.c.y, r };
+    h.emit += dt * 30;
+    while (h.emit >= 1) {
+      h.emit--;
+      const a = rnd(0, TAU);
+      spawn(h.c.x + Math.cos(a) * r, h.c.y + Math.sin(a) * r, rnd(-20, 20), rnd(-20, 20), rnd(.8, 1.4), rnd(8, 18), 'frost', { g: 15, drag: .97 });
+    }
+  } else { h.aura = null; if (!act) h.fistT = 0; }
+}
+
+/* ---------- drawing the spells ---------- */
+function drawTrail(h, now) {
+  const T = h.trail;
+  while (T.length && now - T[0].t > 1) T.shift();
+  if (T.length < 2) return;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < T.length; i++) {
+      const a = T[i - 1], b = T[i], age = clamp(now - b.t, 0, 1);
+      const w = ((1 - age) * 10 + 1) * (pass ? 1 : 2.4);
+      ctx.strokeStyle = `hsla(${lerp(45, 265, age)},95%,${pass ? 82 : 62}%,${(1 - age) * (pass ? .95 : .28)})`;
+      ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+  }
+  const act = now - h.last < .15;
+  if (act && h.g === 'point') {
+    ctx.globalAlpha = .9; ctx.drawImage(SP.gold, h.tip.x - 26, h.tip.y - 26, 52, 52);
+    ctx.drawImage(SP.white, h.tip.x - 10, h.tip.y - 10, 20, 20); ctx.globalAlpha = 1;
+  }
+}
+function drawBolt(h) {
+  if (!h.bolt) return;
+  const passes = [{ w: 9, a: .18, c: '90,150,255' }, { w: 4, a: .55, c: '140,190,255' }, { w: 1.6, a: 1, c: '255,255,255' }];
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const p of passes) {
+    ctx.strokeStyle = `rgba(${p.c},${p.a})`; ctx.lineWidth = p.w; ctx.beginPath();
+    for (const poly of h.bolt) { poly.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); }
+    ctx.stroke();
+  }
+}
+function drawAura(h) {
+  if (!h.aura) return;
+  const a = h.aura, e = Math.min(1, h.fistT / 1.2);
+  ctx.globalAlpha = .45 + .3 * e; ctx.drawImage(SP.frost, a.x - a.r * 1.6, a.y - a.r * 1.6, a.r * 3.2, a.r * 3.2); ctx.globalAlpha = 1;
+  const L = clamp(h.size / 90, .7, 1.8) * (14 + 10 * e);
+  ctx.fillStyle = 'rgba(200,245,255,.85)'; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 8; i++) {
+    const ang = h.spin + i * TAU / 8, x = a.x + Math.cos(ang) * a.r, y = a.y + Math.sin(ang) * a.r;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(0, -L); ctx.lineTo(L * .35, 0); ctx.lineTo(0, L * .4); ctx.lineTo(-L * .35, 0); ctx.closePath();
+    ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+}
+
+const GLYPHS = [];
+(function () {
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let g = 0; g < 24; g++) {
+    const segs = [[0, -.5, 0, .5]], n = 2 + Math.floor(r() * 2);
+    for (let i = 0; i < n; i++) {
+      const y1 = r() - .5, side = r() < .5 ? -1 : 1;
+      segs.push([0, y1, side * .45, y1 + (r() - .5) * .5]);
+    }
+    GLYPHS.push(segs);
+  }
+})();
+const easeOutBack = x => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
+function drawCircle() {
+  const C = S.cs, e = S.circleT, R = C.R * easeOutBack(e);
+  if (R < 4) return;
+  const rot = S.spin + C.ang, GOLD = 'rgba(255,205,110,.95)', VIO = 'rgba(170,140,255,.9)';
+  ctx.save(); ctx.translate(C.cx, C.cy);
+  ctx.globalAlpha = Math.min(1, e * 1.4) * .55; ctx.drawImage(SP.violet, -R * 1.25, -R * 1.25, R * 2.5, R * 2.5);
+  ctx.globalAlpha = Math.min(1, e * 1.4);
+  const lw = Math.max(1.5, R * .02);
+  const ring = (r, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); };
+  ring(R, lw * 1.8, GOLD); ring(R * .94, lw * .7, VIO); ring(R * .66, lw * 1.2, GOLD); ring(R * .28, lw * .8, VIO);
+  ctx.strokeStyle = GOLD; ctx.lineWidth = lw * .6; ctx.beginPath();
+  for (let i = 0; i < 72; i++) {
+    const a = rot + i * Math.PI / 36, l = i % 6 === 0 ? .07 : .035;
+    ctx.moveTo(Math.cos(a) * R * .94, Math.sin(a) * R * .94);
+    ctx.lineTo(Math.cos(a) * R * (.94 - l), Math.sin(a) * R * (.94 - l));
+  }
+  ctx.stroke();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = lw * .8; ctx.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const a = rot * .5 + i * Math.PI / 8;
+    ctx.save(); ctx.translate(Math.cos(a) * R * .8, Math.sin(a) * R * .8); ctx.rotate(a + Math.PI / 2);
+    const s = R * .075; ctx.beginPath();
+    for (const sg of GLYPHS[i % GLYPHS.length]) { ctx.moveTo(sg[0] * s * 2, sg[1] * s * 2); ctx.lineTo(sg[2] * s * 2, sg[3] * s * 2); }
+    ctx.stroke(); ctx.restore();
+  }
+  ctx.strokeStyle = VIO; ctx.lineWidth = lw;
+  for (let k = 0; k < 2; k++) {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = -rot * 1.3 + k * Math.PI / 3 + i * TAU / 3, x = Math.cos(a) * R * .62, y = Math.sin(a) * R * .62;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+
+/* ---------- motion fallback ---------- */
+const MG = { c: document.createElement('canvas'), prev: null, cd: 0, c0: null, vx: 0, vy: 0 };
+MG.c.width = 48; MG.c.height = 36;
+MG.x = MG.c.getContext('2d', { willReadFrequently: true });
+function motionStep(dt) {
+  MG.x.drawImage(video, 0, 0, 48, 36);
+  const d = MG.x.getImageData(0, 0, 48, 36).data, g = new Uint8Array(48 * 36);
+  let sx = 0, sy = 0, n = 0;
+  for (let i = 0; i < g.length; i++) {
+    g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+    if (MG.prev && Math.abs(g[i] - MG.prev[i]) > 30) {
+      const gx = i % 48, gy = (i / 48) | 0; sx += gx; sy += gy; n++;
+      if (Math.random() < .25) {
+        const p = toPx((gx + .5) / 48, (gy + .5) / 36);
+        spawn(p.x, p.y, rnd(-40, 40), -rnd(40, 140), rnd(.4, .9), rnd(14, 30), 'fire', { drag: .95, g: -30 });
+      }
+    }
+  }
+  MG.prev = g; MG.cd -= dt; S.motionEnergy = n;
+  if (n > 8) {
+    const p = toPx((sx / n + .5) / 48, (sy / n + .5) / 36);
+    if (MG.c0) { MG.vx = lerp(MG.vx, (p.x - MG.c0.x) / dt, .4); MG.vy = lerp(MG.vy, (p.y - MG.c0.y) / dt, .4); }
+    MG.c0 = p;
+    if (n > 150 && MG.cd <= 0) {
+      const sp = Math.hypot(MG.vx, MG.vy), dir = sp > 50 ? { x: MG.vx / sp, y: MG.vy / sp } : { x: 0, y: -1 };
+      S.projs.push({ kind: 'side', x: p.x, y: p.y, vx: dir.x * 1100, vy: dir.y * 1100, R: clamp(18 + n * .08, 18, 46), life: 1.4 });
+      MG.cd = 1.1; sfx.whoosh();
+    }
+  } else MG.c0 = null;
+}
+
+/* ---------- hand model ---------- */
+let landmarker = null;
+async function loadHands() {
+  setStatus('Carico il modello', false); setHud('loading');
+  try {
+    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const mod = await import(base + '/vision_bundle.mjs');
+    const fileset = await mod.FilesetResolver.forVisionTasks(base + '/wasm');
+    const model = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+    const make = delegate => mod.HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', numHands: 2 });
+    try { landmarker = await make('GPU'); } catch (e) { landmarker = await make('CPU'); }
+    S.mode = 'hands'; setStatus('Mani attive', true);
+  } catch (e) {
+    S.mode = 'motion'; setStatus('Modalità movimento', true);
+  }
+}
+
+/* ---------- camera ---------- */
+let stream = null, wakeLock = null;
+async function startCam(facing) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { name: 'NoApi' };
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  S.facing = facing; S.mirror = facing === 'user'; MG.prev = null;
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* facoltativo */ }
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && S.running && navigator.wakeLock) {
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* facoltativo */ }
+  }
+});
+function camError(e) {
+  if (e && e.name === 'NoApi') return 'Il browser blocca la fotocamera su questa pagina. Apri Arcanum da un indirizzo https, in Safari o Chrome.';
+  if (e && e.name === 'NotAllowedError') return 'Permesso negato. Consenti la fotocamera nelle impostazioni del browser e riprova.';
+  if (e && e.name === 'NotFoundError') return 'Nessuna fotocamera trovata su questo dispositivo.';
+  if (e && e.name === 'NotReadableError') return 'La fotocamera è in uso da un\'altra app. Chiudila e riprova.';
+  return 'Non riesco ad accedere alla fotocamera.';
+}
+
+/* ---------- HUD ---------- */
+const TEXT = {
+  loading: ['Evoco gli spiriti…', 'Sto caricando il riconoscimento delle mani'],
+  motion: ['Modalità movimento', 'Muovi braccia e corpo: più energia, più fuoco'],
+  none: ['Mostra le mani', 'Allontanati un po\' e tieni le mani ben visibili'],
+  palm: ['Palla di fuoco', 'Carica, poi lancia con un gesto o spingila verso lo schermo'],
+  point: ['Bacchetta', 'Disegna nell\'aria con l\'indice'],
+  peace: ['Fulmine', 'Muovi le due dita per dirigere la scarica'],
+  fist: ['Gelo', 'Apri la mano di scatto per l\'onda gelida'],
+  circle: ['Cerchio arcano', 'Allarga e ruota le mani per cambiarlo']
+};
+let hudKey = '', hudName = '';
+function setHud(key, extra) {
+  const nm = TEXT[key][0] + (extra || '');
+  if (key === hudKey && nm === hudName) return;
+  hudKey = key; hudName = nm;
+  $('#spell').textContent = nm; $('#hint').textContent = TEXT[key][1];
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.g === key));
+}
+function setStatus(t, ok) {
+  $('#statusText').textContent = t; $('#status').classList.toggle('ok', !!ok);
+}
+
+/* ---------- main loop ---------- */
+let last = performance.now(), lastVT = -1;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, Math.max(.001, (ms - last) / 1000)); last = ms;
+  const t = ms / 1000; S.now = t;
+  if (!S.running) return;
+  geo();
+
+  if (video.readyState >= 2 && video.currentTime !== lastVT) {
+    lastVT = video.currentTime;
+    const ddt = clamp(t - S.lastDet, .008, .2); S.lastDet = t;
+    if (S.mode === 'hands' && landmarker) {
+      let res = null;
+      try { res = landmarker.detectForVideo(video, performance.now()); } catch (e) { res = null; }
+      trackHands(res, ddt, t);
+    } else if (S.mode === 'motion') motionStep(ddt);
+  }
+
+  const act = S.hands.filter(h => t - h.last < .15 && h.g === 'palm').sort((a, b) => a.c.x - b.c.x);
+  const both = act.length >= 2;
+  for (const h of S.hands) cast(h, dt, t, both);
+
+  if (both) {
+    const a = act[0], b = act[1];
+    const tgt = { cx: (a.c.x + b.c.x) / 2, cy: (a.c.y + b.c.y) / 2, R: Math.max(50, Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y) / 2 * 1.15), ang: Math.atan2(b.c.y - a.c.y, b.c.x - a.c.x) };
+    if (!S.cInit) { S.cs = tgt; S.cInit = true; }
+    else {
+      const k = 1 - Math.exp(-dt * 14);
+      S.cs.cx = lerp(S.cs.cx, tgt.cx, k); S.cs.cy = lerp(S.cs.cy, tgt.cy, k); S.cs.R = lerp(S.cs.R, tgt.R, k);
+      let da = tgt.ang - S.cs.ang; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
+      S.cs.ang += da * k;
+    }
+    S.circleT = Math.min(1, S.circleT + dt * 1.8);
+  } else S.circleT = Math.max(0, S.circleT - dt * 2.5);
+  if (S.circleT > .9 && !S.circleOn) { S.circleOn = true; sfx.circle(); }
+  if (S.circleT < .1) { S.circleOn = false; S.cInit = false; }
+  S.spin += dt * .5;
+  if (S.circleT > .5) {
+    const a = rnd(0, TAU);
+    spawn(S.cs.cx + Math.cos(a) * S.cs.R, S.cs.cy + Math.sin(a) * S.cs.R, rnd(-20, 20), -rnd(60, 160), rnd(.6, 1.2), 12, Math.random() < .5 ? 'gold' : 'violet', { drag: .97 });
+  }
+
+  updateProjs(dt); updateParts(dt); updateRings(dt);
+  S.shake *= Math.exp(-dt * 6); S.flash = Math.max(0, S.flash - dt * 1.8);
+
+  /* HUD */
+  if (S.mode === 'loading') setHud('loading');
+  else if (S.mode === 'motion') setHud('motion');
+  else if (S.circleT > .5) setHud('circle');
+  else {
+    const hs = S.hands.filter(h => t - h.last < .15 && h.g !== 'none');
+    const pr = { peace: 4, point: 3, palm: 2, fist: 1 };
+    hs.sort((a, b) => pr[b.g] - pr[a.g]);
+    if (!hs.length) setHud('none');
+    else setHud(hs[0].g, hs[0].g === 'palm' && hs[0].charge > .05 ? ' · ' + Math.round(hs[0].charge * 100) + '%' : '');
+  }
+
+  render(t);
+}
+
+function render(t) {
+  ctx.save();
+  if (S.shake > .3) ctx.translate(rnd(-S.shake, S.shake), rnd(-S.shake, S.shake));
+  if (video.readyState >= 2) drawVideo(); else { ctx.fillStyle = '#0a0714'; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = 'rgba(10,6,24,.3)'; ctx.fillRect(-20, -20, W + 40, H + 40);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
+  vg.addColorStop(0, 'rgba(4,2,12,0)'); vg.addColorStop(1, 'rgba(4,2,12,.6)');
+  ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  ctx.globalCompositeOperation = 'lighter';
+  if (S.circleT > .02) drawCircle();
+  for (const h of S.hands) { drawTrail(h, t); drawBolt(h); drawAura(h); }
+  drawParts();
+  drawRings();
+  for (const p of S.projs) drawBall(p.x, p.y, p.R);
+  for (const h of S.hands) {
+    if (h.ball && t - h.last < .15) {
+      const fl = 1 + .08 * Math.sin(t * 30 + h.c.x);
+      drawBall(h.ball.x, h.ball.y, h.ball.R * fl, clamp(.35 + h.charge * 1.2, 0, 1));
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  if (S.flash > .01) { ctx.fillStyle = `rgba(${S.flashCol},${S.flash})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
+
+  if (S.bones) {
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(255,230,160,.9)';
+    for (const h of S.hands) {
+      if (t - h.last > .15) continue;
+      ctx.beginPath();
+      for (const l of LINKS) { ctx.moveTo(h.P[l[0]].x, h.P[l[0]].y); ctx.lineTo(h.P[l[1]].x, h.P[l[1]].y); }
+      ctx.stroke();
+      for (const p of h.P) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, TAU); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+}
+
+/* ---------- controls ---------- */
+$('#go').addEventListener('click', async () => {
+  const btn = $('#go'), err = $('#err');
+  btn.disabled = true; err.textContent = '';
+  initAudio();
+  try { await startCam('user'); }
+  catch (e) { err.textContent = camError(e); btn.disabled = false; return; }
+  $('#intro').hidden = true;
+  S.running = true; S.lastDet = performance.now() / 1000;
+  loadHands();
+});
+$('#bSound').addEventListener('click', e => {
+  S.muted = !S.muted; e.currentTarget.setAttribute('aria-pressed', String(!S.muted));
+});
+$('#bBones').addEventListener('click', e => {
+  S.bones = !S.bones; e.currentTarget.setAttribute('aria-pressed', String(S.bones));
+});
+$('#bFlip').addEventListener('click', async () => {
+  const next = S.facing === 'user' ? 'environment' : 'user';
+  try { await startCam(next); S.hands = []; }
+  catch (e) { try { await startCam(S.facing); } catch (e2) { /* resta senza video */ } }
+});
+$('#bShot').addEventListener('click', () => {
+  S.flash = .5; S.flashCol = '255,255,255';
+  setTimeout(() => {
+    cv.toBlob(b => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = 'arcanum-' + Date.now() + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+  }, 60);
+});
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
