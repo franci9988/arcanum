@@ -41,6 +41,8 @@ video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:
 #spell{font-family:var(--display);font-weight:700;letter-spacing:.2em;text-transform:uppercase;
   font-size:clamp(15px,4.6vw,24px);text-shadow:0 0 18px rgba(255,160,70,.7),0 2px 2px rgba(0,0,0,.6);text-wrap:balance}
 #hint{margin-top:6px;font-size:13px;color:var(--parch);opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.8);text-wrap:balance}
+#toast{margin-top:10px;min-height:22px;font-family:var(--display);font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  font-size:clamp(14px,4vw,19px);color:#ffe3a6;text-shadow:0 0 14px rgba(255,190,90,.8),0 2px 2px rgba(0,0,0,.7);text-wrap:balance}
 
 .guide{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:none;
   padding:0 max(10px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
@@ -88,7 +90,7 @@ h1{margin:4px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(44p
   </div>
 </div>
 
-<div class="hud"><div id="spell"></div><div id="hint"></div></div>
+<div class="hud"><div id="spell"></div><div id="hint"></div><div id="toast" aria-live="polite"></div></div>
 
 <div class="guide" id="guide">
   <div class="chip" data-g="palm"><span>✋</span><span>Fuoco</span></div>
@@ -104,8 +106,8 @@ h1{margin:4px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(44p
     <h1>Arcanum</h1>
     <p class="lead">Inquadrati con la fotocamera: le tue mani diventano incantesimi. Il riconoscimento gira sul telefono e il video non viene inviato a nessuno.</p>
     <ul class="spells">
-      <li><span class="g">✋</span><div><b>Palma aperta</b><span class="d">Palla di fuoco. Tienila per caricarla, poi lancia con un colpo di mano o spingila verso lo schermo.</span></div></li>
-      <li><span class="g">☝️</span><div><b>Indice</b><span class="d">Bacchetta. Scrivi scie di luce nell'aria.</span></div></li>
+      <li><span class="g">✋</span><div><b>Palma aperta</b><span class="d">Palla di fuoco. Tienila per caricarla, poi lanciala con un colpo di mano: vola nella direzione in cui la muovi. Con la fotocamera posteriore spingila in avanti per mandarla lontano da te.</span></div></li>
+      <li><span class="g">☝️</span><div><b>Indice</b><span class="d">Bacchetta. Disegna un segno e fermati un istante: cerchio = scudo, triangolo = piramide, quadrato = cubo, stella = pioggia di stelle, zigzag = fulmine, linea = raggio, spirale = vortice.</span></div></li>
       <li><span class="g">✌️</span><div><b>Due dita</b><span class="d">Fulmini che partono dalle dita. Muovi la mano per dirigerli.</span></div></li>
       <li><span class="g">✊</span><div><b>Pugno</b><span class="d">Gelo. Tienilo chiuso, poi aprilo di scatto per l'onda gelida.</span></div></li>
       <li><span class="g">🙌</span><div><b>Due palme aperte</b><span class="d">Cerchio arcano tra le mani. Allarga e ruota per cambiarlo.</span></div></li>
@@ -155,7 +157,7 @@ const SP = {
 
 /* ---------- state ---------- */
 const S = {
-  parts: [], projs: [], rings: [], hands: [],
+  parts: [], projs: [], rings: [], hands: [], objs: [], toast: null,
   shake: 0, flash: 0, flashCol: '255,255,255',
   circleT: 0, circleOn: false, cs: { cx: 0, cy: 0, R: 0, ang: 0 }, cInit: false, spin: 0,
   running: false, mirror: true, mode: 'loading', muted: false, bones: false,
@@ -309,6 +311,7 @@ function updateProjs(dt) {
       if (p.z >= 1) { explode(p.x, p.y, clamp(p.R0 / 45, .8, 2.2) * 1.3); S.projs.splice(i, 1); }
     } else {
       p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.R0) { p.age += dt; if (!S.mirror) p.R = p.R0 * (1 - .55 * clamp(p.age / p.ml, 0, 1)); }
       trailFx(p);
       if (p.x < 0 || p.x > W || p.y < 0 || p.y > H || p.life <= 0) {
         explode(clamp(p.x, 0, W), clamp(p.y, 0, H), clamp(p.R / 40, .7, 2));
@@ -346,7 +349,8 @@ function newHand(d) {
   return { c: { x: d.c.x, y: d.c.y }, vel: { x: 0, y: 0 }, size: d.size, sizeRate: 0,
     g: 'none', cand: 'none', candT: 0, charge: 0, fistT: 0, cd: 0, trail: [], bolt: null, boltT: 0,
     last: 0, matched: false, P: d.P, ball: null, emit: 0, spin: 0, tip: { x: d.P[8].x, y: d.P[8].y },
-    aura: null, lastFast: null };
+    aura: null, lastFast: null, aimV: { x: 0, y: -1 },
+    stroke: [], gapT: 0, stillT: 0, still: { x: d.P[8].x, y: d.P[8].y } };
 }
 function feed(h, d, dt, now) {
   const k = 1 - Math.exp(-dt * 22), kv = 1 - Math.exp(-dt * 12), kt = 1 - Math.exp(-dt * 30);
@@ -386,17 +390,23 @@ function trackHands(res, dt, now) {
   S.hands = S.hands.filter(h => now - h.last < 1.1);
 }
 
+/* La direzione è quella in cui muovi la mano, con un po' di peso su dove puntano le dita. */
 function launchSide(h, vel) {
-  const v = vel || h.vel, vx = v.x, vy = v.y, sp = Math.hypot(vx, vy);
-  const dir = sp > 1 ? { x: vx / sp, y: vy / sp } : { x: 0, y: -1 };
+  const v = vel || h.vel, vx = v.x, vy = v.y, sp = Math.hypot(vx, vy), a = h.aimV || { x: 0, y: -1 };
+  let dx = a.x, dy = a.y;
+  if (sp > 1) { dx = (vx / sp) * .78 + a.x * .22; dy = (vy / sp) * .78 + a.y * .22; }
+  const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
   const spd = clamp(sp * 1.1, 900, 2200), b = h.ball || { x: h.c.x, y: h.c.y, R: h.size * .5 };
-  S.projs.push({ kind: 'side', x: b.x, y: b.y, vx: dir.x * spd, vy: dir.y * spd, R: Math.max(16, b.R), life: 1.6 });
+  const r = Math.max(16, b.R);
+  S.projs.push({ kind: 'side', x: b.x, y: b.y, vx: dx * spd, vy: dy * spd, R: r, R0: r, age: 0, ml: 1.6, life: 1.6 });
   h.charge = 0; h.cd = .7; h.ball = null; sfx.whoosh();
 }
 function launchFwd(h) {
-  const b = h.ball || { x: h.c.x, y: h.c.y, R: h.size * .5 };
-  S.projs.push({ kind: 'fwd', x: b.x, y: b.y, sx: b.x, sy: b.y, tx: W / 2 + (b.x - W / 2) * .3, ty: H * .4,
-    z: 0, dur: 1, R0: Math.max(16, b.R), R: Math.max(16, b.R) });
+  const b = h.ball || { x: h.c.x, y: h.c.y, R: h.size * .5 }, a = h.aimV || { x: 0, y: -1 };
+  const tx = clamp(W / 2 + (b.x - W / 2) * .3 + a.x * W * .22, W * .1, W * .9);
+  const ty = clamp(H * .42 + a.y * H * .16, H * .12, H * .7);
+  const r = Math.max(16, b.R);
+  S.projs.push({ kind: 'fwd', x: b.x, y: b.y, sx: b.x, sy: b.y, tx, ty, z: 0, dur: S.mirror ? 1 : 1.4, R0: r, R: r });
   h.charge = 0; h.cd = .8; h.ball = null; sfx.whoosh();
 }
 
@@ -435,6 +445,8 @@ function cast(h, dt, now, both) {
     const bx = h.c.x + (P[9].x - P[0].x) * .45, by = h.c.y + (P[9].y - P[0].y) * .45;
     const R = size * (.22 + .5 * h.charge) * (h.cd > 0 ? .3 : 1);
     h.ball = { x: bx, y: by, R, ch: h.charge };
+    { const ax = P[9].x - P[0].x, ay = P[9].y - P[0].y, al = Math.hypot(ax, ay) || 1;
+      h.aimV = { x: lerp(h.aimV.x, ax / al, .35), y: lerp(h.aimV.y, ay / al, .35) }; }
     if (h.charge > .04) {
       h.emit += dt * (40 + 140 * h.charge);
       while (h.emit >= 1) {
@@ -447,7 +459,9 @@ function cast(h, dt, now, both) {
     const sp = Math.hypot(h.vel.x, h.vel.y) / size;
     if (sp > 5) h.lastFast = { t: now, x: h.vel.x, y: h.vel.y };
     if (h.charge > .18 && h.cd <= 0) {
-      if (h.sizeRate > 1.3) launchFwd(h);
+      /* Fotocamera frontale: la mano che cresce va verso lo schermo. Posteriore: la mano che si rimpicciolisce si allontana da te. */
+      const push = S.mirror ? h.sizeRate > 1.3 : h.sizeRate < -.9;
+      if (push) launchFwd(h);
       else if (sp > 6.5) launchSide(h);
     }
   } else {
@@ -455,14 +469,25 @@ function cast(h, dt, now, both) {
   }
 
   if (act && h.g === 'point') {
+    h.gapT = 0;
     const T = h.trail, l = T[T.length - 1];
-    if (!l || Math.hypot(l.x - h.tip.x, l.y - h.tip.y) > 3) T.push({ x: h.tip.x, y: h.tip.y, t: now });
+    if (!l || Math.hypot(l.x - h.tip.x, l.y - h.tip.y) > 3) {
+      T.push({ x: h.tip.x, y: h.tip.y, t: now });
+      h.stroke.push({ x: h.tip.x, y: h.tip.y });
+    }
+    if (Math.hypot(h.tip.x - h.still.x, h.tip.y - h.still.y) > 8) { h.still = { x: h.tip.x, y: h.tip.y }; h.stillT = 0; }
+    else h.stillT += dt;
     h.emit += dt * 70;
     while (h.emit >= 1) {
       h.emit--;
       spawn(h.tip.x + rnd(-4, 4), h.tip.y + rnd(-4, 4), rnd(-50, 50), rnd(-30, 70), rnd(.5, 1), rnd(8, 16),
         Math.random() < .5 ? 'gold' : 'violet', { g: 120, drag: .95 });
     }
+    /* fermarsi mezzo secondo chiude il segno, così se ne possono fare più di fila senza abbassare il dito */
+    if (h.stillT > .55 && h.stroke.length > 10) finishStroke(h);
+  } else if (h.stroke.length) {
+    h.gapT += dt;
+    if (h.gapT > .3) finishStroke(h);
   }
 
   if (act && h.g === 'peace') {
