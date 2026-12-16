@@ -24,7 +24,7 @@ html,body{height:100%;margin:0;background:var(--ink);color:var(--parch);
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 
-.top{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+.top{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 10px;
   padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));pointer-events:none}
 .status{font-size:12px;letter-spacing:.04em;color:var(--mute);background:rgba(10,7,20,.55);backdrop-filter:blur(8px);
   -webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:7px 12px;white-space:nowrap}
@@ -107,12 +107,12 @@ h1{margin:4px 0 0;font-family:var(--display);font-weight:700;font-size:clamp(44p
     <p class="lead">Inquadrati con la fotocamera: le tue mani diventano incantesimi. Il riconoscimento gira sul telefono e il video non viene inviato a nessuno.</p>
     <ul class="spells">
       <li><span class="g">✋</span><div><b>Palma aperta</b><span class="d">Palla di fuoco. Tienila per caricarla, poi lanciala con un colpo di mano: vola nella direzione in cui la muovi. Con la fotocamera posteriore spingila in avanti per mandarla lontano da te.</span></div></li>
-      <li><span class="g">☝️</span><div><b>Indice</b><span class="d">Bacchetta. Disegna un segno e fermati un istante: cerchio = scudo, triangolo = piramide, quadrato = cubo, stella = pioggia di stelle, zigzag = fulmine, linea = raggio, spirale = vortice.</span></div></li>
+      <li><span class="g">☝️</span><div><b>Indice</b><span class="d">Bacchetta. Disegna in aria un segno grande e fermati un istante: cerchio = scudo, triangolo = piramide, quadrato = cubo, stella = pioggia di stelle, zigzag = fulmine, linea = raggio, spirale = vortice.</span></div></li>
       <li><span class="g">✌️</span><div><b>Due dita</b><span class="d">Fulmini che partono dalle dita. Muovi la mano per dirigerli.</span></div></li>
       <li><span class="g">✊</span><div><b>Pugno</b><span class="d">Gelo. Tienilo chiuso, poi aprilo di scatto per l'onda gelida.</span></div></li>
-      <li><span class="g">🙌</span><div><b>Due palme aperte</b><span class="d">Cerchio arcano tra le mani. Allarga e ruota per cambiarlo.</span></div></li>
+      <li><span class="g">🙌</span><div><b>Due palme aperte</b><span class="d">Apri le mani larghe e tienile ferme per un secondo: compare il cerchio arcano. Allarga e ruota per cambiarlo.</span></div></li>
     </ul>
-    <p class="setup">Appoggia il telefono in verticale, con la fotocamera frontale, e allontanati di circa un metro. Tieni le mani ben visibili e in buona luce.</p>
+    <p class="setup">Appoggia il telefono in verticale e allontanati di circa un metro, con buona luce. Con la fotocamera frontale le mani tenute in basso restano a riposo: alza una mano per lanciare un incantesimo. Per attivare un gesto tienilo fermo per un istante.</p>
     <button class="cta" id="go">Entra nello specchio</button>
     <p id="err" role="alert"></p>
     <p class="fine">La prima volta serve internet per scaricare il modello di riconoscimento delle mani. Se non si carica, parte la modalità movimento.</p>
@@ -158,6 +158,7 @@ const SP = {
 /* ---------- state ---------- */
 const S = {
   parts: [], projs: [], rings: [], hands: [], objs: [], toast: null,
+  circleHold: 0, circleWant: false, pairMid: null,
   shake: 0, flash: 0, flashCol: '255,255,255',
   circleT: 0, circleOn: false, cs: { cx: 0, cy: 0, R: 0, ang: 0 }, cInit: false, spin: 0,
   running: false, mirror: true, mode: 'loading', muted: false, bones: false,
@@ -331,18 +332,29 @@ function drawBall(x, y, R, k) {
 /* ---------- hands ---------- */
 const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 
+/* Il gesto si decide con misure relative e in 3D, così funziona anche con la mano inclinata verso la camera.
+   reach = quanto la punta si allontana dal polso rispetto alla base del dito; bend = quanto il dito è dritto (1 = teso).
+   Se una misura cade nella zona incerta il gesto resta "none": meglio niente che un incantesimo sbagliato. */
 function analyze(lms) {
   const P = lms.map(l => toPx(l.x, l.y));
+  const Q = lms.map(l => ({ x: l.x * vw, y: l.y * vh, z: (l.z || 0) * vw }));
   const d = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
-  const ext = (t, p) => d(t, 0) > d(p, 0) * 1.1;
-  const i = ext(8, 6), m = ext(12, 10), r = ext(16, 14), k = ext(20, 18);
-  const n = (i ? 1 : 0) + (m ? 1 : 0) + (r ? 1 : 0) + (k ? 1 : 0);
+  const d3 = (a, b) => Math.hypot(Q[a].x - Q[b].x, Q[a].y - Q[b].y, Q[a].z - Q[b].z);
+  const hs3 = Math.max(1, d3(0, 9));
+  const F = [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]].map(([m, p, q, t]) => ({
+    reach: d3(t, 0) / Math.max(1, d3(m, 0)),
+    bend: d3(t, m) / Math.max(1, d3(m, p) + d3(p, q) + d3(q, t)),
+    tip: d3(t, 0) / hs3 }));
+  const up = f => f.reach > 1.5 && f.bend > .78;
+  const loose = f => f.reach > 1.4 && f.bend > .68;
+  const curled = f => f.reach < 1.3 || f.bend < .62;
+  const [fi, fm, fr, fk] = F;
   let g = 'none';
-  if (n === 4) g = 'palm';
-  else if (n === 0) g = 'fist';
-  else if (i && !m && !r && !k) g = 'point';
-  else if (i && m && !r && !k) g = 'peace';
-  const c = { x: (P[0].x + P[5].x + P[9].x + P[13].x + P[17].x) / 5, y: (P[0].y + P[5].y + P[9].y + P[13].y + P[17].y) / 5 };
+  if (F.every(loose) && F.filter(up).length >= 3) g = 'palm';
+  else if (F.every(curled)) g = 'fist';
+  else if (loose(fi) && !loose(fm) && !loose(fr) && !loose(fk) && fi.tip - Math.max(fm.tip, fr.tip, fk.tip) > .22) g = 'point';
+  else if (loose(fi) && loose(fm) && !loose(fr) && !loose(fk) && Math.min(fi.tip, fm.tip) - Math.max(fr.tip, fk.tip) > .2) g = 'peace';
+  const c ={ x: (P[0].x + P[5].x + P[9].x + P[13].x + P[17].x) / 5, y: (P[0].y + P[5].y + P[9].y + P[13].y + P[17].y) / 5 };
   return { P, c, size: Math.max(30, d(0, 9)), g };
 }
 function newHand(d) {
@@ -350,7 +362,8 @@ function newHand(d) {
     g: 'none', cand: 'none', candT: 0, charge: 0, fistT: 0, cd: 0, trail: [], bolt: null, boltT: 0,
     last: 0, matched: false, P: d.P, ball: null, emit: 0, spin: 0, tip: { x: d.P[8].x, y: d.P[8].y },
     aura: null, lastFast: null, aimV: { x: 0, y: -1 },
-    stroke: [], gapT: 0, stillT: 0, still: { x: d.P[8].x, y: d.P[8].y } };
+    stroke: [], gapT: 0, stillT: 0, still: { x: d.P[8].x, y: d.P[8].y },
+    arm: 0, arming: 0, live: true, fistMax: 0, fistLeave: -9, pointT: -9 };
 }
 function feed(h, d, dt, now) {
   const k = 1 - Math.exp(-dt * 22), kv = 1 - Math.exp(-dt * 12), kt = 1 - Math.exp(-dt * 30);
@@ -362,15 +375,26 @@ function feed(h, d, dt, now) {
   h.size = ns; h.c.x = nx; h.c.y = ny; h.P = d.P; h.last = now;
   h.tip.x = lerp(h.tip.x, d.P[8].x, kt); h.tip.y = lerp(h.tip.y, d.P[8].y, kt);
   if (d.g === h.cand) h.candT += dt; else { h.cand = d.g; h.candT = 0; }
-  if (h.cand !== h.g && h.candT >= .07) { onGesture(h, h.g, h.cand); h.g = h.cand; }
+  if (h.cand !== h.g) {
+    /* un gesto nuovo conta solo se resta stabile per un po': niente scatti per un tremolio della mano */
+    let hold = HOLD[h.cand] || .15;
+    if (h.g === 'point') hold = Math.max(hold, h.cand === 'fist' ? .8 : .3);
+    if (h.cand === 'fist' && (h.stroke.length > 4 || now - h.pointT < .8)) hold = Math.max(hold, 1);
+    if (h.candT >= hold) { onGesture(h, h.g, h.cand); h.g = h.cand; }
+  }
 }
+const HOLD = { palm: .14, point: .12, peace: .22, fist: .3, none: .22 };
 function onGesture(h, from, to) {
-  if (from === 'fist' && to === 'palm' && h.fistT > .5)
-    frostNova(h.c.x, h.c.y, clamp(h.fistT / 1.6, .4, 1.2) * clamp(h.size / 80, .8, 1.6));
-  if (from === 'palm' && h.lastFast && S.now - h.lastFast.t < .3 && h.charge > .18 && h.cd <= 0)
+  const now = S.now;
+  if (from === 'fist') { h.fistMax = h.fistT; h.fistLeave = now; }
+  if (to === 'palm' && h.fistMax > .5 && now - h.fistLeave < .6) {
+    frostNova(h.c.x, h.c.y, clamp(h.fistMax / 1.6, .4, 1.2) * clamp(h.size / 80, .8, 1.6));
+    h.fistMax = 0;
+  }
+  if (from === 'palm' && h.lastFast && now - h.lastFast.t < .3 && h.charge > .25 && h.cd <= 0)
     launchSide(h, h.lastFast);
   if (to !== 'fist') h.fistT = 0;
-  if (to === 'palm') h.charge = 0;
+  if (to === 'palm') { h.charge = 0; h.arm = 0; }
   if (to === 'peace') sfx.zap();
 }
 function trackHands(res, dt, now) {
@@ -436,40 +460,53 @@ function makeBolt(h) {
   return out;
 }
 
-function cast(h, dt, now, both) {
-  const act = now - h.last < .15, P = h.P, size = h.size;
+/* Regole contro i comandi involontari:
+   1) con la fotocamera frontale una mano in basso è "a riposo" e non lancia nulla (si alza per iniziare);
+   2) il fuoco si evoca solo dopo mezzo secondo di palma aperta, con un anello che si riempie;
+   3) il cerchio arcano chiede due palme larghe e ferme per quasi un secondo (vedi frame());
+   4) ogni gesto deve restare stabile prima di contare (vedi HOLD in feed()). */
+function cast(h, dt, now, suppress) {
+  h.live = !S.mirror || h.c.y < (h.live ? H * .88 : H * .74);
+  const act = now - h.last < .15 && h.live, P = h.P, size = h.size;
   h.cd = Math.max(0, h.cd - dt);
 
-  if (act && h.g === 'palm' && !both) {
-    if (h.cd <= 0) h.charge = Math.min(1, h.charge + dt * .5);
-    const bx = h.c.x + (P[9].x - P[0].x) * .45, by = h.c.y + (P[9].y - P[0].y) * .45;
-    const R = size * (.22 + .5 * h.charge) * (h.cd > 0 ? .3 : 1);
-    h.ball = { x: bx, y: by, R, ch: h.charge };
+  if (act && h.g === 'palm' && !suppress) {
+    h.arm = Math.min(1, h.arm + dt / .55);
+    const ready = h.arm >= 1;
+    h.arming = ready ? 0 : h.arm;
     { const ax = P[9].x - P[0].x, ay = P[9].y - P[0].y, al = Math.hypot(ax, ay) || 1;
       h.aimV = { x: lerp(h.aimV.x, ax / al, .35), y: lerp(h.aimV.y, ay / al, .35) }; }
-    if (h.charge > .04) {
-      h.emit += dt * (40 + 140 * h.charge);
-      while (h.emit >= 1) {
-        h.emit--;
-        const a = rnd(0, TAU), r = rnd(0, R * .8);
-        spawn(bx + Math.cos(a) * r, by + Math.sin(a) * r * .8, rnd(-30, 30) + h.vel.x * .3,
-          -rnd(60, 200) * (.5 + h.charge) + h.vel.y * .3, rnd(.35, .8), R * rnd(.7, 1.4), 'fire', { drag: .96, g: -20 });
+    if (!ready) h.ball = null;
+    else {
+      if (h.cd <= 0) h.charge = Math.min(1, h.charge + dt * .5);
+      const bx = h.c.x + (P[9].x - P[0].x) * .45, by = h.c.y + (P[9].y - P[0].y) * .45;
+      const R = size * (.22 + .5 * h.charge) * (h.cd > 0 ? .3 : 1);
+      h.ball = { x: bx, y: by, R, ch: h.charge };
+      if (h.charge > .04) {
+        h.emit += dt * (40 + 140 * h.charge);
+        while (h.emit >= 1) {
+          h.emit--;
+          const a = rnd(0, TAU), r = rnd(0, R * .8);
+          spawn(bx + Math.cos(a) * r, by + Math.sin(a) * r * .8, rnd(-30, 30) + h.vel.x * .3,
+            -rnd(60, 200) * (.5 + h.charge) + h.vel.y * .3, rnd(.35, .8), R * rnd(.7, 1.4), 'fire', { drag: .96, g: -20 });
+        }
+      }
+      const sp = Math.hypot(h.vel.x, h.vel.y) / size;
+      if (sp > 5) h.lastFast = { t: now, x: h.vel.x, y: h.vel.y };
+      if (h.charge > .25 && h.cd <= 0) {
+        /* Frontale: la mano che cresce va verso lo schermo. Posteriore: la mano che si rimpicciolisce si allontana da te. */
+        const push = S.mirror ? h.sizeRate > 1.3 : h.sizeRate < -.9;
+        if (push) launchFwd(h);
+        else if (sp > 6.5) launchSide(h);
       }
     }
-    const sp = Math.hypot(h.vel.x, h.vel.y) / size;
-    if (sp > 5) h.lastFast = { t: now, x: h.vel.x, y: h.vel.y };
-    if (h.charge > .18 && h.cd <= 0) {
-      /* Fotocamera frontale: la mano che cresce va verso lo schermo. Posteriore: la mano che si rimpicciolisce si allontana da te. */
-      const push = S.mirror ? h.sizeRate > 1.3 : h.sizeRate < -.9;
-      if (push) launchFwd(h);
-      else if (sp > 6.5) launchSide(h);
-    }
   } else {
+    h.arm = Math.max(0, h.arm - dt * 4); h.arming = 0;
     h.charge = Math.max(0, h.charge - dt * 2); h.ball = null;
   }
 
   if (act && h.g === 'point') {
-    h.gapT = 0;
+    h.gapT = 0; h.pointT = now;
     const T = h.trail, l = T[T.length - 1];
     if (!l || Math.hypot(l.x - h.tip.x, l.y - h.tip.y) > 3) {
       T.push({ x: h.tip.x, y: h.tip.y, t: now });
@@ -503,14 +540,387 @@ function cast(h, dt, now, both) {
   if (act && h.g === 'fist') {
     h.fistT += dt; h.spin += dt * 2.2;
     const r = size * (.8 + .5 * Math.min(1, h.fistT / 1.2));
-    h.aura = { x: h.c.x, y: h.c.y, r };
-    h.emit += dt * 30;
+    h.aura = h.fistT > .4 ? { x: h.c.x, y: h.c.y, r } : null;
+    h.emit += h.aura ? dt * 30 : 0;
     while (h.emit >= 1) {
       h.emit--;
       const a = rnd(0, TAU);
       spawn(h.c.x + Math.cos(a) * r, h.c.y + Math.sin(a) * r, rnd(-20, 20), rnd(-20, 20), rnd(.8, 1.4), rnd(8, 18), 'frost', { g: 15, drag: .97 });
     }
   } else { h.aura = null; if (!act) h.fistT = 0; }
+}
+
+/* ---------- segni della bacchetta ---------- */
+/* SHAPE:BEGIN */
+function resamplePath(pts, n, closed) {
+  const q = closed ? pts.concat([pts[0]]) : pts.slice();
+  let L = 0;
+  for (let i = 1; i < q.length; i++) L += Math.hypot(q[i].x - q[i - 1].x, q[i].y - q[i - 1].y);
+  if (L < 1) return null;
+  const step = L / (closed ? n : n - 1), out = [{ x: q[0].x, y: q[0].y }];
+  let D = 0;
+  for (let i = 1; i < q.length; i++) {
+    let a = q[i - 1]; const b = q[i];
+    let d = Math.hypot(b.x - a.x, b.y - a.y);
+    while (d > 0 && D + d >= step) {
+      const t = (step - D) / d;
+      const p = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+      out.push(p); a = p; d = Math.hypot(b.x - a.x, b.y - a.y); D = 0;
+    }
+    D += d;
+  }
+  while (out.length < n) out.push({ x: q[q.length - 1].x, y: q[q.length - 1].y });
+  return out.slice(0, n);
+}
+function smoothPath(p, closed) {
+  const n = p.length, o = [];
+  for (let i = 0; i < n; i++) {
+    const a = closed ? p[(i + n - 1) % n] : p[Math.max(0, i - 1)], c = closed ? p[(i + 1) % n] : p[Math.min(n - 1, i + 1)];
+    o.push({ x: (a.x + 2 * p[i].x + c.x) / 4, y: (a.y + 2 * p[i].y + c.y) / 4 });
+  }
+  return o;
+}
+/* angoli di svolta: punti dove il tratto cambia direzione di più di thr radianti */
+function findCorners(p, closed, k, thr) {
+  const n = p.length, A = new Array(n).fill(0);
+  const at = i => p[closed ? (i + n) % n : i];
+  for (let i = 0; i < n; i++) {
+    if (!closed && (i < k || i >= n - k)) continue;
+    const a = at(i - k), b = p[i], c = at(i + k);
+    const v1x = b.x - a.x, v1y = b.y - a.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    A[i] = Math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y);
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const m = Math.abs(A[i]);
+    if (m < thr) continue;
+    let top = true;
+    for (let j = -k; j <= k && top; j++) {
+      if (!j) continue;
+      let jj = i + j;
+      if (closed) jj = (jj + n) % n; else if (jj < 0 || jj >= n) continue;
+      const mj = Math.abs(A[jj]);
+      if (mj > m || (mj === m && j < 0)) top = false;
+    }
+    if (top) out.push({ i, a: A[i] });
+  }
+  return out;
+}
+function classifyStroke(raw, noTrim) {
+  if (raw.length < 12) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, L = 0, sx = 0, sy = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const p = raw[i];
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+    sx += p.x; sy += p.y;
+    if (i) L += Math.hypot(p.x - raw[i - 1].x, p.y - raw[i - 1].y);
+  }
+  const bw = x1 - x0, bh = y1 - y0, diag = Math.hypot(bw, bh);
+  if (diag < 90) return null;                       /* troppo piccolo: è solo un gesto, non un segno */
+  const f = raw[0], l = raw[raw.length - 1], gap = Math.hypot(f.x - l.x, f.y - l.y), n0 = raw.length;
+  const base = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, r: Math.max(bw, bh) / 2, bw, bh, x0: f.x, y0: f.y, x1: l.x, y1: l.y };
+  const mk = type => Object.assign({ type }, base);
+  let area = 0;
+  for (let i = 0; i < n0; i++) { const a = raw[i], b = raw[(i + 1) % n0]; area += a.x * b.y - b.x * a.y; }
+  const areaR = Math.abs(area) / 2 / Math.max(1, bw * bh);
+  const closedGeo = gap < .38 * diag && L > 1.8 * diag && areaR > .15;
+
+  /* linea: nessun punto si scosta molto dalla retta tra inizio e fine */
+  if (!closedGeo && gap > 130) {
+    const ux = (l.x - f.x) / gap, uy = (l.y - f.y) / gap;
+    let dev = 0;
+    for (const p of raw) dev = Math.max(dev, Math.abs((p.x - f.x) * uy - (p.y - f.y) * ux));
+    if (dev < .11 * gap) return mk('line');
+  }
+
+  /* spirale: gira più di un giro attorno al centro e il raggio cresce o cala */
+  const mx = base.cx, my = base.cy, TURN = 2 * Math.PI;
+  let wind = 0, pa = Math.atan2(raw[0].y - my, raw[0].x - mx), cut = -1;
+  const rad = [];
+  for (let i = 0; i < n0; i++) {
+    const a = Math.atan2(raw[i].y - my, raw[i].x - mx);
+    let da = a - pa; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    wind += da; pa = a; rad.push(Math.hypot(raw[i].x - mx, raw[i].y - my));
+    if (cut < 0 && Math.abs(wind) >= TURN * 1.02) cut = i;
+  }
+  if (Math.abs(wind) > 1.1 * TURN) {
+    const q = Math.max(3, Math.floor(n0 * .2));
+    let r0 = 0, r1 = 0;
+    for (let i = 0; i < q; i++) { r0 += rad[i]; r1 += rad[n0 - 1 - i]; }
+    const ratio = (r1 / q) / Math.max(1, r0 / q);
+    if (ratio > 1.7 || ratio < .59) return mk('spiral');
+  }
+
+  /* un giro completo attorno al centro è una forma chiusa anche se la penna finisce lontano dall'inizio.
+     Se ripassa oltre l'inizio (cerchio "lungo") si tiene solo il primo giro. */
+  const loop = Math.abs(wind) > .85 * TURN && L > 1.8 * diag && areaR > .15;
+  if (!noTrim && loop && cut > 0 && Math.abs(wind) > 1.1 * TURN && Math.abs(wind) < 1.6 * TURN)
+    return classifyStroke(raw.slice(0, cut + 1), true);
+  const closed = closedGeo || loop;
+
+  const N = 48, rs = resamplePath(raw, N, closed);
+  if (!rs) return null;
+  const p = smoothPath(rs, closed);
+
+  if (!closed) {
+    const cs = findCorners(p, false, 3, 1.0);
+    if (cs.length >= 2) {
+      let alt = true;
+      for (let j = 1; j < cs.length; j++) if (cs[j].a * cs[j - 1].a > 0) alt = false;
+      if (alt) return mk('zigzag');
+    }
+    return mk('?');
+  }
+
+  const cs = findCorners(p, true, 3, .95);
+  let cx = 0, cy = 0;
+  for (const q of p) { cx += q.x; cy += q.y; }
+  cx /= p.length; cy /= p.length;
+  let rm = 0; const rr = p.map(q => Math.hypot(q.x - cx, q.y - cy));
+  for (const v of rr) rm += v; rm /= rr.length;
+  let rv = 0; for (const v of rr) rv += (v - rm) * (v - rm);
+  const cv = Math.sqrt(rv / rr.length) / Math.max(1, rm);
+  const nC = cs.length, avg = nC ? cs.reduce((s, c) => s + Math.abs(c.a), 0) / nC : 0;
+
+  if (nC >= 8 && avg > 1.2) return mk('star');
+  if (nC === 5 && avg > 1.75) return mk('star');
+  if (nC === 3) return mk('triangle');
+  if (nC === 4) return mk('square');
+  if (nC <= 2 && cv < .28) return mk('circle');
+  if (nC >= 5 && nC <= 7 && cv < .22) return mk('circle');
+  return mk('?');
+}
+/* SHAPE:END */
+
+const NAMES = { circle: 'Scudo arcano', triangle: 'Piramide di luce', square: 'Cubo arcano', star: 'Pioggia di stelle',
+  zigzag: 'Fulmine', line: 'Raggio di luce', spiral: 'Vortice', '?': 'Segno non chiaro, riprova' };
+const STAR = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,240,190,.9)'); g.addColorStop(.35, 'rgba(255,200,90,.35)'); g.addColorStop(1, 'rgba(255,170,60,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = '#fff6d6'; x.beginPath();
+  [[32, 4], [36.5, 27.5], [60, 32], [36.5, 36.5], [32, 60], [27.5, 36.5], [4, 32], [27.5, 27.5]].forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]));
+  x.closePath(); x.fill();
+  return c;
+})();
+function conjure(sh) {
+  const t = S.now, lim = Math.min(W, H);
+  S.toast = { text: NAMES[sh.type] || NAMES['?'], until: t + 2.2 };
+  switch (sh.type) {
+    case 'circle':
+      S.objs.push({ k: 'shield', x: sh.cx, y: sh.cy, r: clamp(sh.r * 1.2, 80, lim * .5), t: 0, life: 7 });
+      S.rings.push({ x: sh.cx, y: sh.cy, max: sh.r * 1.7, life: .6, ml: .6, col: '150,205,255' });
+      sfx.circle(); break;
+    case 'triangle':
+      S.objs.push({ k: 'pyramid', x: sh.cx, y: sh.cy, r: clamp(sh.r, 60, lim * .36), t: 0, life: 8 });
+      sfx.chime(); break;
+    case 'square':
+      S.objs.push({ k: 'cube', x: sh.cx, y: sh.cy, r: clamp(sh.r * .8, 55, lim * .3), t: 0, life: 8 });
+      sfx.chime(); break;
+    case 'star':
+      S.objs.push({ k: 'stars', t: 0, life: 5, acc: 0, list: [] });
+      sfx.chime(); break;
+    case 'zigzag': {
+      const o = { k: 'strike', x: sh.cx, y: sh.cy, t: 0, life: 1.2, next: 0, vis: true, bolts: [] };
+      makeStrike(o); S.objs.push(o);
+      S.shake = Math.max(S.shake, 14); S.flash = Math.max(S.flash, .5); S.flashCol = '190,215,255';
+      for (let i = 0; i < 50; i++) {
+        const a = rnd(0, TAU), v = rnd(100, 600);
+        spawn(sh.cx, sh.cy, Math.cos(a) * v, Math.sin(a) * v, rnd(.3, .8), rnd(8, 22), Math.random() < .5 ? 'frost' : 'white', { drag: .9 });
+      }
+      S.rings.push({ x: sh.cx, y: sh.cy, max: 170, life: .5, ml: .5, col: '190,215,255' });
+      sfx.zap(); sfx.boom(); break;
+    }
+    case 'line': {
+      let dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+      let tt = 1e9;
+      if (dx > 1e-6) tt = Math.min(tt, (W - sh.x0) / dx); else if (dx < -1e-6) tt = Math.min(tt, -sh.x0 / dx);
+      if (dy > 1e-6) tt = Math.min(tt, (H - sh.y0) / dy); else if (dy < -1e-6) tt = Math.min(tt, -sh.y0 / dy);
+      tt = Math.max(tt, dl);
+      const ex = sh.x0 + dx * tt, ey = sh.y0 + dy * tt;
+      S.objs.push({ k: 'beam', x: sh.x0, y: sh.y0, ex, ey, dx, dy, len: tt, t: 0, life: .9 });
+      explode(clamp(ex, 10, W - 10), clamp(ey, 10, H - 10), 1.15);
+      sfx.whoosh(); break;
+    }
+    case 'spiral':
+      S.objs.push({ k: 'vortex', x: sh.cx, y: sh.cy, r: clamp(sh.r * 1.1, 80, lim * .45), t: 0, life: 6 });
+      sfx.circle(); break;
+  }
+}
+function finishStroke(h) {
+  const pts = h.stroke;
+  h.stroke = []; h.gapT = 0; h.stillT = 0;
+  if (pts.length < 12) return;
+  const sh = classifyStroke(pts);
+  if (sh) conjure(sh);
+}
+function makeStrike(o) {
+  const main = bolt(o.x + rnd(-70, 70), -30, o.x, o.y, Math.max(120, o.y * .5));
+  const out = [main];
+  for (let n = 0; n < 3; n++) {
+    const q = main[Math.floor(main.length * rnd(.25, .8))], ang = rnd(0, TAU), len = rnd(80, 200);
+    out.push(bolt(q[0], q[1], q[0] + Math.cos(ang) * len, q[1] + Math.abs(Math.sin(ang)) * len, len * .3));
+  }
+  o.bolts = out;
+}
+const wire = (pts, edges, w, col) => {
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+  for (const e of edges) { ctx.moveTo(pts[e[0]][0], pts[e[0]][1]); ctx.lineTo(pts[e[1]][0], pts[e[1]][1]); }
+  ctx.stroke();
+};
+function rot3(v, ay, ax) {
+  const x = v[0] * Math.cos(ay) + v[2] * Math.sin(ay), z = -v[0] * Math.sin(ay) + v[2] * Math.cos(ay);
+  return [x, v[1] * Math.cos(ax) - z * Math.sin(ax), v[1] * Math.sin(ax) + z * Math.cos(ax)];
+}
+const envOf = o => { const u = o.t / o.life; return u > .85 ? (1 - u) / .15 : 1; };
+
+function updateObjs(dt) {
+  for (let i = S.objs.length - 1; i >= 0; i--) {
+    const o = S.objs[i]; o.t += dt;
+    if (o.t >= o.life) { S.objs.splice(i, 1); continue; }
+    const fade = envOf(o);
+    switch (o.k) {
+      case 'shield':
+        if (Math.random() < dt * 40) {
+          const a = rnd(0, TAU), R = o.r * 1.02;
+          spawn(o.x + Math.cos(a) * R, o.y + Math.sin(a) * R, Math.cos(a) * 30, Math.sin(a) * 30, rnd(.4, .8), rnd(8, 16), 'frost', { drag: .95 });
+        } break;
+      case 'pyramid': case 'cube':
+        if (Math.random() < dt * 30)
+          spawn(o.x + rnd(-o.r, o.r) * .6, o.y + rnd(-o.r, o.r) * .5, rnd(-20, 20), -rnd(40, 120), rnd(.5, 1), rnd(8, 16), o.k === 'pyramid' ? 'gold' : 'violet', { drag: .97 });
+        break;
+      case 'stars': {
+        o.acc += dt * 34 * fade;
+        while (o.acc >= 1) {
+          o.acc--;
+          o.list.push({ x: rnd(-.05, 1.05) * W, y: -24, vx: rnd(-40, 40), vy: rnd(260, 560) * (H / 800), rot: rnd(0, TAU), vr: rnd(-3, 3), s: rnd(18, 40) });
+        }
+        for (let j = o.list.length - 1; j >= 0; j--) {
+          const s = o.list[j]; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += s.vr * dt;
+          if (Math.random() < dt * 14) spawn(s.x, s.y, rnd(-20, 20), rnd(-20, 20), rnd(.3, .6), rnd(6, 12), 'gold', { drag: .93 });
+          if (s.y > H + 40) o.list.splice(j, 1);
+        } break;
+      }
+      case 'strike':
+        if (o.t < .5 && o.t >= o.next) { o.next = o.t + .07; o.vis = Math.random() < .8; makeStrike(o); }
+        break;
+      case 'beam':
+        for (let n = 0; n < 3; n++) {
+          const tt = Math.random() * o.len;
+          spawn(o.x + o.dx * tt, o.y + o.dy * tt, rnd(-60, 60), rnd(-60, 60), rnd(.3, .6), rnd(10, 22), Math.random() < .5 ? 'gold' : 'fire', { drag: .94 });
+        } break;
+      case 'vortex': {
+        const g = clamp(o.t / .5, 0, 1);
+        for (let n = 0; n < 2; n++) {
+          const a = rnd(0, TAU), R = o.r * rnd(.5, 1.05) * g, px = o.x + Math.cos(a) * R, py = o.y + Math.sin(a) * R;
+          spawn(px, py, -Math.sin(a) * 230 - Math.cos(a) * 60, Math.cos(a) * 230 - Math.sin(a) * 60, rnd(.5, .9), rnd(10, 18),
+            Math.random() < .4 ? 'white' : (Math.random() < .5 ? 'violet' : 'gold'), { drag: .96 });
+        } break;
+      }
+    }
+  }
+}
+function drawObjs() {
+  for (const o of S.objs) {
+    const fade = envOf(o);
+    ctx.globalAlpha = fade;
+    switch (o.k) {
+      case 'shield': {
+        const R = o.r * easeOutBack(clamp(o.t / .45, 0, 1)) * (1 + .025 * Math.sin(o.t * 7));
+        const g = ctx.createRadialGradient(o.x, o.y, R * .15, o.x, o.y, R);
+        g.addColorStop(0, 'rgba(90,150,255,0)'); g.addColorStop(.7, 'rgba(110,170,255,.16)'); g.addColorStop(1, 'rgba(200,235,255,.5)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, R, 0, TAU); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(210,240,255,.95)'; ctx.beginPath(); ctx.arc(o.x, o.y, R, 0, TAU); ctx.stroke();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(160,200,255,.8)';
+        ctx.setLineDash([R * .14, R * .09]); ctx.lineDashOffset = -o.t * R * .5;
+        ctx.beginPath(); ctx.arc(o.x, o.y, R * .86, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(170,215,255,.5)'; ctx.lineWidth = 1.2;
+        for (let hx = 0; hx < 2; hx++) {
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (hx ? -1 : 1) * o.t * .6 + i * TAU / 6, rr = R * (hx ? .36 : .58);
+            const px = o.x + Math.cos(a) * rr, py = o.y + Math.sin(a) * rr;
+            i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+          }
+          ctx.closePath(); ctx.stroke();
+        } break;
+      }
+      case 'pyramid': {
+        const e = easeOutBack(clamp(o.t / .5, 0, 1)), s = o.r * e, cy = o.y + Math.sin(o.t * 2) * o.r * .06;
+        const V = [[0, -1.1, 0]];
+        for (let i = 0; i < 3; i++) { const a = i * TAU / 3; V.push([Math.cos(a) * .95, .7, Math.sin(a) * .95]); }
+        const pts = V.map(v => { const q = rot3(v, o.t * 1.4, .35), k = 3 / (3 + q[2]); return [o.x + q[0] * s * k, cy + q[1] * s * k]; });
+        ctx.globalAlpha = fade * .5; ctx.drawImage(SP.gold, o.x - s * 1.6, cy - s * 1.6, s * 3.2, s * 3.2);
+        ctx.globalAlpha = fade; ctx.fillStyle = 'rgba(255,205,110,.07)';
+        for (const f of [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 2, 3]]) {
+          ctx.beginPath(); ctx.moveTo(pts[f[0]][0], pts[f[0]][1]); ctx.lineTo(pts[f[1]][0], pts[f[1]][1]); ctx.lineTo(pts[f[2]][0], pts[f[2]][1]); ctx.closePath(); ctx.fill();
+        }
+        const ed = [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [3, 1]];
+        wire(pts, ed, 7, 'rgba(255,190,80,.25)'); wire(pts, ed, 2.2, 'rgba(255,240,200,.95)');
+        break;
+      }
+      case 'cube': {
+        const e = easeOutBack(clamp(o.t / .5, 0, 1)), s = o.r * e, cy = o.y + Math.sin(o.t * 2) * o.r * .06;
+        const V = []; for (let i = 0; i < 8; i++) V.push([(i & 1 ? .7 : -.7), (i & 2 ? .7 : -.7), (i & 4 ? .7 : -.7)]);
+        const pts = V.map(v => { const q = rot3(v, o.t * 1.1, o.t * .7 + .4), k = 3 / (3 + q[2]); return [o.x + q[0] * s * k, cy + q[1] * s * k]; });
+        const ed = []; for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) ed.push([i, i | b]);
+        ctx.globalAlpha = fade * .5; ctx.drawImage(SP.violet, o.x - s * 1.7, cy - s * 1.7, s * 3.4, s * 3.4);
+        ctx.globalAlpha = fade; ctx.fillStyle = 'rgba(150,130,255,.06)';
+        for (const f of [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) {
+          ctx.beginPath(); f.forEach((vi, j) => j ? ctx.lineTo(pts[vi][0], pts[vi][1]) : ctx.moveTo(pts[vi][0], pts[vi][1])); ctx.closePath(); ctx.fill();
+        }
+        wire(pts, ed, 7, 'rgba(140,120,255,.28)'); wire(pts, ed, 2.2, 'rgba(225,215,255,.95)');
+        break;
+      }
+      case 'stars':
+        for (const s of o.list) {
+          ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot); ctx.drawImage(STAR, -s.s, -s.s, s.s * 2, s.s * 2); ctx.restore();
+        } break;
+      case 'strike': {
+        const u = o.t / o.life;
+        ctx.globalAlpha = (1 - u) * .8; const gr = 380 * (1 - u * u);
+        ctx.drawImage(SP.frost, o.x - gr / 2, o.y - gr / 2, gr, gr);
+        if (o.t < .5 && o.vis) {
+          ctx.globalAlpha = 1; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          for (const p of [{ w: 12, a: .18, c: '90,150,255' }, { w: 5, a: .6, c: '150,195,255' }, { w: 2, a: 1, c: '255,255,255' }]) {
+            ctx.strokeStyle = `rgba(${p.c},${p.a})`; ctx.lineWidth = p.w; ctx.beginPath();
+            for (const poly of o.bolts) poly.forEach((q, j) => j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+            ctx.stroke();
+          }
+        } break;
+      }
+      case 'beam': {
+        const u = o.t / o.life, w = u < .1 ? u / .1 : (u < .4 ? 1 : Math.max(0, (1 - u) / .6));
+        ctx.globalAlpha = 1; ctx.lineCap = 'round';
+        for (const p of [{ w: 46, a: .18, c: '255,140,50' }, { w: 18, a: .5, c: '255,205,120' }, { w: 6, a: 1, c: '255,255,245' }]) {
+          ctx.strokeStyle = `rgba(${p.c},${p.a * w})`; ctx.lineWidth = p.w * w; ctx.beginPath();
+          ctx.moveTo(o.x, o.y); ctx.lineTo(o.ex, o.ey); ctx.stroke();
+        }
+        ctx.globalAlpha = w * .9; ctx.drawImage(SP.white, o.x - 40, o.y - 40, 80, 80); break;
+      }
+      case 'vortex': {
+        const R = o.r * easeOutBack(clamp(o.t / .5, 0, 1));
+        ctx.globalAlpha = fade * .5; ctx.drawImage(SP.violet, o.x - R * 1.3, o.y - R * 1.3, R * 2.6, R * 2.6);
+        ctx.globalAlpha = fade; ctx.lineCap = 'round';
+        for (let arm = 0; arm < 3; arm++) {
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.strokeStyle = pass ? 'rgba(255,255,255,.9)' : 'rgba(170,140,255,.4)'; ctx.lineWidth = pass ? 1.6 : 6; ctx.beginPath();
+            for (let j = 0; j <= 40; j++) {
+              const f = j / 40, th = o.t * 3 + arm * TAU / 3 + f * 5.5, rr = R * f;
+              const px = o.x + Math.cos(th) * rr, py = o.y + Math.sin(th) * rr;
+              j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+            }
+            ctx.stroke();
+          }
+        }
+        ctx.drawImage(SP.white, o.x - R * .18, o.y - R * .18, R * .36, R * .36); break;
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /* ---------- drawing the spells ---------- */
@@ -687,7 +1097,10 @@ const TEXT = {
   motion: ['Modalità movimento', 'Muovi braccia e corpo: più energia, più fuoco'],
   none: ['Mostra le mani', 'Allontanati un po\' e tieni le mani ben visibili'],
   palm: ['Palla di fuoco', 'Carica, poi lancia con un gesto o spingila verso lo schermo'],
-  point: ['Bacchetta', 'Disegna nell\'aria con l\'indice'],
+  point: ['Bacchetta', 'Disegna e fermati un istante: cerchio, triangolo, quadrato, stella, zigzag, linea o spirale'],
+  arm: ['Concentrazione…', 'Tieni la mano aperta per evocare il fuoco'],
+  armCircle: ['Cerchio arcano…', 'Tieni le mani aperte, larghe e ferme'],
+  rest: ['Mani a riposo', 'Alza una mano per iniziare un incantesimo'],
   peace: ['Fulmine', 'Muovi le due dita per dirigere la scarica'],
   fist: ['Gelo', 'Apri la mano di scatto per l\'onda gelida'],
   circle: ['Cerchio arcano', 'Allarga e ruota le mani per cambiarlo']
@@ -705,7 +1118,7 @@ function setStatus(t, ok) {
 }
 
 /* ---------- main loop ---------- */
-let last = performance.now(), lastVT = -1;
+let last = performance.now(), lastVT = -1, lastToast = '';
 function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, Math.max(.001, (ms - last) / 1000)); last = ms;
@@ -723,13 +1136,25 @@ function frame(ms) {
     } else if (S.mode === 'motion') motionStep(ddt);
   }
 
-  const act = S.hands.filter(h => t - h.last < .15 && h.g === 'palm').sort((a, b) => a.c.x - b.c.x);
-  const both = act.length >= 2;
-  for (const h of S.hands) cast(h, dt, t, both);
+  /* Cerchio arcano: due palme aperte, larghe, alla stessa altezza e tenute per quasi un secondo.
+     Due mani che stanno semplicemente in vista non bastano. */
+  const palms = S.hands.filter(h => t - h.last < .15 && h.live && h.g === 'palm').sort((a, b) => a.c.x - b.c.x);
+  let pairOk = false;
+  if (palms.length >= 2) {
+    const a = palms[0], b = palms[palms.length - 1];
+    const dist = Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y), sz = (a.size + b.size) / 2;
+    pairOk = dist > sz * 2.4 && Math.abs(a.c.y - b.c.y) < dist * .55;
+    if (pairOk) S.pairMid = { x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2, R: Math.max(36, dist * .26) };
+  }
+  S.circleHold = clamp(S.circleHold + (pairOk ? dt : -dt * 3), 0, 1.2);
+  if (!S.circleWant && S.circleHold >= .9) S.circleWant = true;
+  else if (S.circleWant && S.circleHold <= .05) S.circleWant = false;
+  const suppress = S.circleHold > .12 || S.circleWant;
+  for (const h of S.hands) cast(h, dt, t, suppress);
 
-  if (both) {
-    const a = act[0], b = act[1];
-    const tgt = { cx: (a.c.x + b.c.x) / 2, cy: (a.c.y + b.c.y) / 2, R: Math.max(50, Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y) / 2 * 1.15), ang: Math.atan2(b.c.y - a.c.y, b.c.x - a.c.x) };
+  if (S.circleWant && palms.length >= 2) {
+    const a = palms[0], b = palms[palms.length - 1];
+    const tgt ={ cx: (a.c.x + b.c.x) / 2, cy: (a.c.y + b.c.y) / 2, R: Math.max(50, Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y) / 2 * 1.15), ang: Math.atan2(b.c.y - a.c.y, b.c.x - a.c.x) };
     if (!S.cInit) { S.cs = tgt; S.cInit = true; }
     else {
       const k = 1 - Math.exp(-dt * 14);
@@ -737,8 +1162,9 @@ function frame(ms) {
       let da = tgt.ang - S.cs.ang; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
       S.cs.ang += da * k;
     }
-    S.circleT = Math.min(1, S.circleT + dt * 1.8);
-  } else S.circleT = Math.max(0, S.circleT - dt * 2.5);
+  }
+  if (S.circleWant) S.circleT = Math.min(1, S.circleT + dt * 1.8);
+  else S.circleT = Math.max(0, S.circleT - dt * 2.5);
   if (S.circleT > .9 && !S.circleOn) { S.circleOn = true; sfx.circle(); }
   if (S.circleT < .1) { S.circleOn = false; S.cInit = false; }
   S.spin += dt * .5;
@@ -747,20 +1173,26 @@ function frame(ms) {
     spawn(S.cs.cx + Math.cos(a) * S.cs.R, S.cs.cy + Math.sin(a) * S.cs.R, rnd(-20, 20), -rnd(60, 160), rnd(.6, 1.2), 12, Math.random() < .5 ? 'gold' : 'violet', { drag: .97 });
   }
 
-  updateProjs(dt); updateParts(dt); updateRings(dt);
+  updateProjs(dt); updateParts(dt); updateRings(dt); updateObjs(dt);
   S.shake *= Math.exp(-dt * 6); S.flash = Math.max(0, S.flash - dt * 1.8);
 
   /* HUD */
   if (S.mode === 'loading') setHud('loading');
   else if (S.mode === 'motion') setHud('motion');
   else if (S.circleT > .5) setHud('circle');
+  else if (S.circleHold > .12 && !S.circleWant) setHud('armCircle');
   else {
-    const hs = S.hands.filter(h => t - h.last < .15 && h.g !== 'none');
+    const vis = S.hands.filter(h => t - h.last < .15);
+    const hs = vis.filter(h => h.live && h.g !== 'none' && !(h.g === 'fist' && h.fistT < .4) && !(h.g === 'palm' && h.arm < 1));
     const pr = { peace: 4, point: 3, palm: 2, fist: 1 };
     hs.sort((a, b) => pr[b.g] - pr[a.g]);
-    if (!hs.length) setHud('none');
-    else setHud(hs[0].g, hs[0].g === 'palm' && hs[0].charge > .05 ? ' · ' + Math.round(hs[0].charge * 100) + '%' : '');
+    if (hs.length) setHud(hs[0].g, hs[0].g === 'palm' && hs[0].charge > .05 ? ' · ' + Math.round(hs[0].charge * 100) + '%' : '');
+    else if (vis.some(h => h.live && h.g === 'palm' && h.arm > 0)) setHud('arm');
+    else if (vis.length && vis.every(h => !h.live)) setHud('rest');
+    else setHud('none');
   }
+  const tt = S.toast && t < S.toast.until ? S.toast.text : '';
+  if (tt !== lastToast) { $('#toast').textContent = tt; lastToast = tt; }
 
   render(t);
 }
@@ -776,7 +1208,24 @@ function render(t) {
 
   ctx.globalCompositeOperation = 'lighter';
   if (S.circleT > .02) drawCircle();
+  drawObjs();
   for (const h of S.hands) { drawTrail(h, t); drawBolt(h); drawAura(h); }
+  ctx.lineCap = 'round';
+  for (const h of S.hands) {
+    if (h.arming > 0 && t - h.last < .15) {
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,200,110,.25)';
+      ctx.beginPath(); ctx.arc(h.c.x, h.c.y, h.size * .62, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,210,120,.95)';
+      ctx.beginPath(); ctx.arc(h.c.x, h.c.y, h.size * .62, -Math.PI / 2, -Math.PI / 2 + TAU * h.arming); ctx.stroke();
+    }
+  }
+  if (S.circleHold > .12 && !S.circleWant && S.pairMid) {
+    const m = S.pairMid;
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(170,140,255,.3)';
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.R, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,215,130,.95)';
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.R, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(S.circleHold / .9, 0, 1)); ctx.stroke();
+  }
   drawParts();
   drawRings();
   for (const p of S.projs) drawBall(p.x, p.y, p.R);
